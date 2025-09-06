@@ -5,6 +5,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Badge } from '@/components/ui/badge';
 import { Camera, Upload, FileText, Zap, History, Trash2, Brain } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
+import { translateText, summarizeHeuristic, generateFlashcards, generateQuiz, speakText } from '@/utils/learningPipeline';
 import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
 
@@ -17,7 +18,7 @@ interface CameraCapture {
 }
 
 export default function CameraPage() {
-  const { user } = useAuth();
+  const { user, profile } = useAuth();
   const [captures, setCaptures] = useState<CameraCapture[]>([]);
   const [isProcessing, setIsProcessing] = useState(false);
   const [selectedContentType, setSelectedContentType] = useState<'notes' | 'flashcards' | 'quiz'>('notes');
@@ -25,6 +26,11 @@ export default function CameraPage() {
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [isCameraActive, setIsCameraActive] = useState(false);
+  const [explanation, setExplanation] = useState<string>('');
+  const [quiz, setQuiz] = useState<ReturnType<typeof generateQuiz> | null>(null);
+  const [flashcards, setFlashcards] = useState<ReturnType<typeof generateFlashcards> | null>(null);
+  const [speaking, setSpeaking] = useState(false);
+  const speechController = useRef<{ stop: () => void } | null>(null);
 
   const startCamera = async () => {
     try {
@@ -89,10 +95,12 @@ export default function CameraPage() {
 
       if (uploadError) throw uploadError;
 
-      // Get public URL
-      const { data: { publicUrl } } = supabase.storage
+      // Create signed URL (bucket is private by default)
+      const { data: signed, error: signErr } = await supabase.storage
         .from('uploads')
-        .getPublicUrl(fileName);
+        .createSignedUrl(fileName, 3600);
+      if (signErr || !signed?.signedUrl) throw signErr || new Error('Failed to create signed URL');
+      const publicUrl = signed.signedUrl;
 
       // Save upload record
       const { data: uploadRecord, error: recordError } = await supabase
@@ -122,6 +130,44 @@ export default function CameraPage() {
 
       // Create local capture record
       const newCapture: CameraCapture = {
+        id: uploadRecord.id,
+        imageUrl: publicUrl,
+        extractedText: ocrResult.extractedText,
+        timestamp: new Date(),
+        contentType: selectedContentType
+      };
+
+      // Generate explanation, translate to user language, create quiz/flashcards
+      const targetLang = profile?.preferred_language || 'English';
+      const baseSummary = summarizeHeuristic(ocrResult.extractedText, 4);
+      const translated = await translateText(baseSummary, targetLang);
+      setExplanation(translated);
+      const genQuiz = generateQuiz(ocrResult.extractedText, 4);
+      const genCards = generateFlashcards(ocrResult.extractedText, 6);
+      setQuiz(genQuiz);
+      setFlashcards(genCards);
+
+      // Auto play audio explanation
+      try {
+        const langCodeMap: Record<string, string> = { en: 'en', hi: 'hi-IN', te: 'te-IN', ta: 'ta-IN', bn: 'bn-IN', mr: 'mr-IN', kn: 'kn-IN', gu: 'gu-IN', pa: 'pa-IN', ml: 'ml-IN', or: 'or-IN', ur: 'ur-IN' };
+        const langCode = langCodeMap[(targetLang && (targetLang as any).toLowerCase ? (targetLang as any).toLowerCase() : 'en')] || 'en';
+        speechController.current = speakText(translated, langCode);
+        setSpeaking(true);
+        // Best-effort stop after 60s
+        setTimeout(() => { speechController.current?.stop(); setSpeaking(false); }, 60000);
+      } catch {}
+
+      setCaptures(prev => [newCapture, ...prev]);
+      
+      // Store in localStorage for offline access (with generated content)
+      const storedCaptures = JSON.parse(localStorage.getItem('vidyamitra-captures') || '[]');
+      localStorage.setItem('vidyamitra-captures', JSON.stringify([newCapture, ...storedCaptures]));
+
+      const lessons = JSON.parse(localStorage.getItem('vidyamitra-lessons') || '{}');
+      lessons[newCapture.id] = { explanation: translated, quiz: genQuiz, flashcards: genCards, lang: targetLang };
+      localStorage.setItem('vidyamitra-lessons', JSON.stringify(lessons));
+
+      toast.success('Image processed! Explanation generated and playing. Quiz ready.');
         id: uploadRecord.id,
         imageUrl: publicUrl,
         extractedText: ocrResult.extractedText,
@@ -296,8 +342,79 @@ export default function CameraPage() {
             </Card>
           </TabsContent>
 
-          <TabsContent value="history" className="space-y-4">
+          <TabsContent value="history" className="space-y-6">
+            {/* Latest Generated Content Preview */}
+            <Card>
+              <CardHeader>
+                <CardTitle>Latest Explanation & Practice</CardTitle>
+                <CardDescription>Auto-generated in your preferred language</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                {explanation ? (
+                  <>
+                    <div className="flex items-start justify-between gap-4">
+                      <p className="flex-1 text-sm leading-relaxed">{explanation}</p>
+                      <div className="flex-shrink-0">
+                        <Button size="sm" variant="secondary" onClick={() => {
+                          if (speaking) { speechController.current?.stop(); setSpeaking(false); }
+                          else {
+                            const lessons = JSON.parse(localStorage.getItem('vidyamitra-lessons') || '{}');
+                            const text = explanation || lessons[captures[0]?.id]?.explanation || '';
+                            speechController.current = speakText(text);
+                            setSpeaking(true);
+                            setTimeout(() => { speechController.current?.stop(); setSpeaking(false); }, 60000);
+                          }
+                        }}>
+                          {speaking ? 'Stop Audio' : 'Play Audio'}
+                        </Button>
+                      </div>
+                    </div>
+
+                    {/* Flashcards */}
+                    {flashcards && flashcards.length > 0 && (
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        {flashcards.map((c, i) => (
+                          <div key={i} className="p-3 rounded-lg border bg-card">
+                            <div className="text-sm font-semibold">{c.front}</div>
+                            <div className="text-xs text-muted-foreground mt-1">{c.back}</div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {/* Quiz */}
+                    {quiz && quiz.questions.length > 0 && (
+                      <div className="space-y-3">
+                        <div className="text-sm font-semibold">Quick Quiz</div>
+                        {quiz.questions.slice(0,3).map((q, idx) => (
+                          <div key={idx} className="p-3 rounded-lg border">
+                            <div className="text-sm mb-2">{idx+1}. {q.question}</div>
+                            <div className="grid grid-cols-2 gap-2 text-xs">
+                              {q.options.map((o, oi) => (
+                                <div key={oi} className="px-2 py-1 rounded border text-muted-foreground">{o}</div>
+                              ))}
+                            </div>
+                          </div>
+                        ))}
+                        <div className="pt-2">
+                          <Button size="sm" onClick={() => window.location.href = '/quizzes'}>Practice More</Button>
+                        </div>
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <div className="text-muted-foreground text-sm">Process an image to see your explanation, flashcards and quiz here.</div>
+                )}
+              </CardContent>
+            </Card>
+
             {captures.length === 0 ? (
+              <Card>
+                <CardContent className="text-center py-12">
+                  <History className="h-16 w-16 mx-auto mb-4 text-muted-foreground" />
+                  <p className="text-muted-foreground">No captures yet. Start by taking a photo!</p>
+                </CardContent>
+              </Card>
               <Card>
                 <CardContent className="text-center py-12">
                   <History className="h-16 w-16 mx-auto mb-4 text-muted-foreground" />
