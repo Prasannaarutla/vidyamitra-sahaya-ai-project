@@ -168,20 +168,7 @@ export default function CameraPage() {
       localStorage.setItem('vidyamitra-lessons', JSON.stringify(lessons));
 
       toast.success('Image processed! Explanation generated and playing. Quiz ready.');
-        id: uploadRecord.id,
-        imageUrl: publicUrl,
-        extractedText: ocrResult.extractedText,
-        timestamp: new Date(),
-        contentType: selectedContentType
-      };
 
-      setCaptures(prev => [newCapture, ...prev]);
-      
-      // Store in localStorage for offline access
-      const storedCaptures = JSON.parse(localStorage.getItem('vidyamitra-captures') || '[]');
-      localStorage.setItem('vidyamitra-captures', JSON.stringify([newCapture, ...storedCaptures]));
-
-      toast.success('Image processed successfully! Check your dashboard for generated content.');
       
     } catch (error) {
       console.error('OCR processing error:', error);
@@ -409,12 +396,6 @@ export default function CameraPage() {
             </Card>
 
             {captures.length === 0 ? (
-              <Card>
-                <CardContent className="text-center py-12">
-                  <History className="h-16 w-16 mx-auto mb-4 text-muted-foreground" />
-                  <p className="text-muted-foreground">No captures yet. Start by taking a photo!</p>
-                </CardContent>
-              </Card>
               <Card>
                 <CardContent className="text-center py-12">
                   <History className="h-16 w-16 mx-auto mb-4 text-muted-foreground" />
