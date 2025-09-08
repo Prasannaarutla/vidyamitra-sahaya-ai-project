@@ -137,25 +137,87 @@ export default function CameraPage() {
         contentType: selectedContentType
       };
 
-      // Generate explanation, translate to user language, create quiz/flashcards
+      // Generate AI-powered explanation and content
       const targetLang = profile?.preferred_language || 'English';
-      const baseSummary = summarizeHeuristic(ocrResult.extractedText, 4);
-      const translated = await translateText(baseSummary, targetLang);
+      
+      // Generate AI summary
+      const summaryResponse = await supabase.functions.invoke('ai-content-generator', {
+        body: {
+          text: ocrResult.extractedText,
+          contentType: 'summary',
+          language: targetLang,
+          userId: user.id
+        }
+      });
+
+      const translated = summaryResponse.error ? 
+        await translateText(summarizeHeuristic(ocrResult.extractedText, 4), targetLang) : 
+        summaryResponse.data.content;
+
       setExplanation(translated);
-      const genQuiz = generateQuiz(ocrResult.extractedText, 4);
-      const genCards = generateFlashcards(ocrResult.extractedText, 6);
+
+      // Generate AI flashcards
+      const flashcardsResponse = await supabase.functions.invoke('ai-content-generator', {
+        body: {
+          text: ocrResult.extractedText,
+          contentType: 'flashcards',
+          language: targetLang,
+          userId: user.id
+        }
+      });
+
+      const genCards = flashcardsResponse.error ? 
+        generateFlashcards(ocrResult.extractedText, 6) : 
+        JSON.parse(flashcardsResponse.data.content);
+
+      // Generate AI quiz
+      const quizResponse = await supabase.functions.invoke('ai-content-generator', {
+        body: {
+          text: ocrResult.extractedText,
+          contentType: 'quiz',
+          language: targetLang,
+          userId: user.id
+        }
+      });
+
+      const genQuiz = quizResponse.error ? 
+        generateQuiz(ocrResult.extractedText, 4) : 
+        JSON.parse(quizResponse.data.content);
+
       setQuiz(genQuiz);
       setFlashcards(genCards);
 
-      // Auto play audio explanation
+      // Auto play AI-generated audio explanation
       try {
-        const langCodeMap: Record<string, string> = { en: 'en', hi: 'hi-IN', te: 'te-IN', ta: 'ta-IN', bn: 'bn-IN', mr: 'mr-IN', kn: 'kn-IN', gu: 'gu-IN', pa: 'pa-IN', ml: 'ml-IN', or: 'or-IN', ur: 'ur-IN' };
-        const langCode = langCodeMap[(targetLang && (targetLang as any).toLowerCase ? (targetLang as any).toLowerCase() : 'en')] || 'en';
-        speechController.current = speakText(translated, langCode);
-        setSpeaking(true);
-        // Best-effort stop after 60s
-        setTimeout(() => { speechController.current?.stop(); setSpeaking(false); }, 60000);
-      } catch {}
+        const fullExplanation = `Here's what I found in the image: ${translated}`;
+        
+        // Try AI text-to-speech first
+        const ttsResponse = await supabase.functions.invoke('text-to-speech', {
+          body: {
+            text: fullExplanation,
+            voice: 'Aria',
+            language: targetLang
+          }
+        });
+
+        if (!ttsResponse.error && ttsResponse.data.audioContent) {
+          const audio = new Audio(`data:audio/mpeg;base64,${ttsResponse.data.audioContent}`);
+          audio.play().then(() => {
+            setSpeaking(true);
+            audio.onended = () => setSpeaking(false);
+          }).catch(console.error);
+          console.log('Playing AI-generated audio explanation');
+        } else {
+          // Fallback to browser TTS
+          const langCodeMap: Record<string, string> = { en: 'en', hi: 'hi-IN', te: 'te-IN', ta: 'ta-IN', bn: 'bn-IN', mr: 'mr-IN', kn: 'kn-IN', gu: 'gu-IN', pa: 'pa-IN', ml: 'ml-IN', or: 'or-IN', ur: 'ur-IN' };
+          const langCode = langCodeMap[(targetLang && (targetLang as any).toLowerCase ? (targetLang as any).toLowerCase() : 'en')] || 'en';
+          speechController.current = speakText(fullExplanation, langCode);
+          setSpeaking(true);
+          setTimeout(() => { speechController.current?.stop(); setSpeaking(false); }, 60000);
+        }
+      } catch (error) {
+        console.error('Audio generation error:', error);
+      }
 
       setCaptures(prev => [newCapture, ...prev]);
       
