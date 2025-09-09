@@ -91,12 +91,16 @@ const Header = () => {
             </nav>
 
             <div className="flex items-center space-x-4">
-              <Button variant="ghost" size="sm" onClick={() => navigate('/auth')}>
-                Sign In
-              </Button>
-              <Button variant="default" size="sm" onClick={() => navigate('/auth')}>
-                Get Started
-              </Button>
+              <Link to="/auth">
+                <Button variant="ghost" size="sm">
+                  Sign In
+                </Button>
+              </Link>
+              <Link to="/auth">
+                <Button variant="default" size="sm">
+                  Get Started
+                </Button>
+              </Link>
             </div>
           </>
         )}

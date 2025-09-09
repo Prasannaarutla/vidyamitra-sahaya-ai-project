@@ -5,6 +5,7 @@ import { LogOut, User } from 'lucide-react';
 import StudentDashboard from '@/components/dashboard/StudentDashboard';
 import TeacherDashboard from '@/components/dashboard/TeacherDashboard';
 import AdminDashboard from '@/components/dashboard/AdminDashboard';
+import DashboardNavigation from '@/components/dashboard/DashboardNavigation';
 import { useNavigate } from 'react-router-dom';
 
 export default function Dashboard() {
@@ -78,6 +79,7 @@ export default function Dashboard() {
 
       {/* Main Content */}
       <main className="container mx-auto px-4 py-8">
+        <DashboardNavigation />
         {renderDashboard()}
       </main>
     </div>

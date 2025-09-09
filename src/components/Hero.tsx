@@ -1,13 +1,11 @@
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Link } from "react-router-dom";
 import heroImage from "@/assets/hero-image.jpg";
 import { Mic, BookOpen, Globe, Brain } from "lucide-react";
 
-import { useNavigate } from "react-router-dom";
-
 const Hero = () => {
-  const navigate = useNavigate();
   return (
     <section className="relative min-h-screen flex items-center bg-gradient-subtle">
       <div className="container mx-auto px-4 py-20">
@@ -34,12 +32,16 @@ const Hero = () => {
             </div>
 
             <div className="flex flex-col sm:flex-row gap-4">
-              <Button variant="hero" size="lg" className="text-lg px-8 py-6" onClick={() => navigate('/dashboard')}>
-                Start Learning Free
-              </Button>
-              <Button variant="outline" size="lg" className="text-lg px-8 py-6" onClick={() => navigate('/camera')}>
-                Try Camera Demo
-              </Button>
+              <Link to="/auth">
+                <Button variant="hero" size="lg" className="text-lg px-8 py-6">
+                  Start Learning Free
+                </Button>
+              </Link>
+              <Link to="/auth">
+                <Button variant="outline" size="lg" className="text-lg px-8 py-6">
+                  Try Camera Demo
+                </Button>
+              </Link>
             </div>
 
             {/* Quick Features */}

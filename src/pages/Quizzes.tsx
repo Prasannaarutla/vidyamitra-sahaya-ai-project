@@ -9,6 +9,7 @@ import { Brain, Play, CheckCircle, XCircle, Trophy, Clock, Target } from 'lucide
 import { useAuth } from '@/hooks/useAuth';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
+import BackButton from '@/components/BackButton';
 
 interface Quiz {
   id: string;
@@ -397,6 +398,7 @@ export default function QuizzesPage() {
   return (
     <div className="min-h-screen bg-gradient-to-br from-primary/5 via-background to-secondary/5 p-4">
       <div className="container mx-auto max-w-4xl">
+        <BackButton />
         <div className="mb-8 text-center">
           <h1 className="text-4xl font-bold bg-gradient-to-r from-primary to-secondary bg-clip-text text-transparent mb-4">
             🧠 Interactive Quizzes
