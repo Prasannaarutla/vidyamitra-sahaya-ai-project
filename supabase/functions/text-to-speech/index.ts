@@ -20,8 +20,11 @@ serve(async (req) => {
 
     console.log('Generating speech for text:', text.substring(0, 100) + '...', 'voice:', voice, 'language:', language)
 
-    // ElevenLabs API call
-    const response = await fetch('https://api.elevenlabs.io/v1/text-to-speech/9BWtsMINqrJLrRacOk9x', {
+    // Use multilingual model for better Hindi support
+    const voiceId = language === 'hi' ? '9BWtsMINqrJLrRacOk9x' : '9BWtsMINqrJLrRacOk9x'; // Aria supports multilingual
+    
+    // ElevenLabs API call with multilingual support
+    const response = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${voiceId}`, {
       method: 'POST',
       headers: {
         'Accept': 'audio/mpeg',
@@ -30,7 +33,7 @@ serve(async (req) => {
       },
       body: JSON.stringify({
         text: text,
-        model_id: 'eleven_multilingual_v2',
+        model_id: 'eleven_multilingual_v2', // This model supports Hindi and other languages
         voice_settings: {
           stability: 0.5,
           similarity_boost: 0.5,

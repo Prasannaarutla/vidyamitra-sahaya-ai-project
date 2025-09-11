@@ -150,10 +150,61 @@ export default function ResourcesPage() {
     }
   };
 
-  const playAudio = (resource: Resource) => {
-    // For demo, we'll simulate audio playback
-    const toast = import('sonner');
-    toast.then(t => t.toast.info(`Playing: ${resource.title}`));
+  const playAudio = async (resource: Resource) => {
+    try {
+      const toast = await import('sonner');
+      toast.toast.info(`Loading audio for: ${resource.title}`);
+
+      // Determine language for text-to-speech
+      const language = resource.language === 'Hindi' ? 'hi' : 'en';
+      
+      // Use resource content or title/description for TTS
+      const textToSpeak = resource.content || `${resource.title}. ${resource.description}`;
+
+      const { data, error } = await supabase.functions.invoke('text-to-speech', {
+        body: {
+          text: textToSpeak,
+          language: language,
+          voice: language === 'hi' ? 'Aria' : 'Aria' // ElevenLabs supports multilingual voices
+        }
+      });
+
+      if (error) {
+        console.error('TTS Error:', error);
+        toast.toast.error('Failed to generate audio');
+        return;
+      }
+
+      if (data?.audioContent) {
+        // Convert base64 to audio and play
+        const audioData = atob(data.audioContent);
+        const arrayBuffer = new ArrayBuffer(audioData.length);
+        const view = new Uint8Array(arrayBuffer);
+        for (let i = 0; i < audioData.length; i++) {
+          view[i] = audioData.charCodeAt(i);
+        }
+
+        const audioBlob = new Blob([arrayBuffer], { type: 'audio/mpeg' });
+        const audioUrl = URL.createObjectURL(audioBlob);
+        const audio = new Audio(audioUrl);
+        
+        audio.onended = () => {
+          URL.revokeObjectURL(audioUrl);
+          toast.toast.success('Audio playback completed');
+        };
+        
+        audio.onerror = () => {
+          toast.toast.error('Failed to play audio');
+        };
+
+        await audio.play();
+        toast.toast.success(`Playing: ${resource.title}`);
+      }
+    } catch (error) {
+      console.error('Audio playback error:', error);
+      const toast = await import('sonner');
+      toast.toast.error('Failed to play audio');
+    }
   };
 
   const getTypeIcon = (type: string) => {
@@ -312,31 +363,31 @@ export default function ResourcesPage() {
                       {resource.description}
                     </p>
                     
-                    <div className="flex space-x-2">
-                      {resource.type === 'audio' ? (
-                        <Button 
-                          size="sm" 
-                          className="flex-1"
-                          onClick={() => playAudio(resource)}
-                        >
-                          <Mic className="mr-2 h-4 w-4" />
-                          Play
-                        </Button>
-                      ) : (
-                        <Button 
-                          size="sm" 
-                          variant="outline" 
-                          className="flex-1"
-                          onClick={() => {
-                            if (resource.content) {
-                              console.log('Opening content:', resource.content);
-                            }
-                          }}
-                        >
-                          <BookOpen className="mr-2 h-4 w-4" />
-                          View
-                        </Button>
-                      )}
+                     <div className="flex space-x-2">
+                       <Button 
+                         size="sm" 
+                         className="flex-1"
+                         onClick={() => playAudio(resource)}
+                       >
+                         <Volume2 className="mr-2 h-4 w-4" />
+                         Play
+                       </Button>
+                       
+                       {resource.type !== 'audio' && (
+                         <Button 
+                           size="sm" 
+                           variant="outline" 
+                           className="flex-1"
+                           onClick={() => {
+                             if (resource.content) {
+                               console.log('Opening content:', resource.content);
+                             }
+                           }}
+                         >
+                           <BookOpen className="mr-2 h-4 w-4" />
+                           View
+                         </Button>
+                       )}
                       
                       {!resource.isOffline && (
                         <Button 
