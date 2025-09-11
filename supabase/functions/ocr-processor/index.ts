@@ -23,14 +23,63 @@ serve(async (req) => {
     
     console.log('Processing OCR for file:', fileUrl);
     
-    // For now, simulate OCR processing
-    // In production, integrate with Tesseract.js or Google Vision API
     let extractedText = '';
     
-    if (fileUrl.includes('.pdf')) {
-      extractedText = 'Sample extracted text from PDF: This is a lesson about mathematics and algebra concepts.';
-    } else {
-      extractedText = 'Sample extracted text from image: Scientific concepts and formulas have been detected.';
+    try {
+      // Use Gemini Vision API for OCR
+      const geminiApiKey = Deno.env.get('GEMINI_API_KEY');
+      if (!geminiApiKey) {
+        throw new Error('GEMINI_API_KEY not configured');
+      }
+
+      // Download the image from the URL
+      const imageResponse = await fetch(fileUrl);
+      if (!imageResponse.ok) {
+        throw new Error(`Failed to download image: ${imageResponse.statusText}`);
+      }
+      
+      const imageArrayBuffer = await imageResponse.arrayBuffer();
+      const imageBase64 = btoa(String.fromCharCode(...new Uint8Array(imageArrayBuffer)));
+      const mimeType = imageResponse.headers.get('content-type') || 'image/jpeg';
+
+      // Call Gemini Vision API
+      const geminiResponse = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${geminiApiKey}`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          contents: [{
+            parts: [
+              {
+                text: "Extract all text from this image. If it contains educational content like notes, textbooks, or study materials, provide a clear and accurate transcription. Focus on preserving the structure and formatting of the text."
+              },
+              {
+                inline_data: {
+                  mime_type: mimeType,
+                  data: imageBase64
+                }
+              }
+            ]
+          }]
+        })
+      });
+
+      if (!geminiResponse.ok) {
+        const errorText = await geminiResponse.text();
+        console.error('Gemini API error:', errorText);
+        throw new Error(`Gemini API error: ${geminiResponse.status}`);
+      }
+
+      const geminiResult = await geminiResponse.json();
+      extractedText = geminiResult.candidates?.[0]?.content?.parts?.[0]?.text || 'No text found in image';
+      
+      console.log('OCR extraction successful, text length:', extractedText.length);
+      
+    } catch (ocrError) {
+      console.error('OCR processing failed:', ocrError);
+      // Fallback to generic message if OCR fails
+      extractedText = 'Failed to extract text from image. Please try with a clearer image or different format.';
     }
     
     // Generate content based on extracted text
