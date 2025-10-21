@@ -156,7 +156,7 @@ export default function ResourcesPage() {
       toast.toast.info(`Loading audio for: ${resource.title}`);
 
       // Determine language for text-to-speech
-      const language = resource.language === 'Hindi' ? 'hi' : 'en';
+      const language = resource.language === 'Hindi' ? 'hi' : resource.language === 'Bengali' ? 'bn' : 'en';
       
       // Use resource content or title/description for TTS
       const textToSpeak = resource.content || `${resource.title}. ${resource.description}`;

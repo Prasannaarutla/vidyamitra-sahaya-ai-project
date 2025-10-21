@@ -49,11 +49,16 @@ serve(async (req) => {
       throw new Error(`ElevenLabs API error: ${response.status} ${errorText}`)
     }
 
-    // Convert audio buffer to base64
+    // Convert audio buffer to base64 safely (chunked to avoid stack overflow)
     const arrayBuffer = await response.arrayBuffer()
-    const base64Audio = btoa(
-      String.fromCharCode(...new Uint8Array(arrayBuffer))
-    )
+    const bytes = new Uint8Array(arrayBuffer)
+    let binary = ''
+    const chunkSize = 0x8000 // 32KB per chunk
+    for (let i = 0; i < bytes.length; i += chunkSize) {
+      const chunk = bytes.subarray(i, i + chunkSize)
+      binary += String.fromCharCode(...chunk)
+    }
+    const base64Audio = btoa(binary)
 
     console.log('Successfully generated speech audio, size:', arrayBuffer.byteLength, 'bytes')
 
